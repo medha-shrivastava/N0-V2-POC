@@ -7,6 +7,11 @@ import { UI_MESSAGES } from "@/lib/messages";
 
 interface EditorChatPanelProps {
   feed: ChatFeedItem[];
+  isStreaming?: boolean;
+  generationStatus?: string;
+  previewStatus?: string;
+  progress?: number;
+  fileChanges?: string[];
 }
 
 const FILES = [
@@ -77,17 +82,42 @@ function MessageBlock({ item }: { item: ChatFeedItem }) {
   );
 }
 
-export function EditorChatPanel({ feed }: EditorChatPanelProps) {
+export function EditorChatPanel({
+  feed,
+  isStreaming = false,
+  generationStatus = "",
+  previewStatus = "",
+  progress = 0,
+  fileChanges = [],
+}: EditorChatPanelProps) {
   const prompt = useMemo(() => UI_MESSAGES.editor.askPlaceholder, []);
   const [input, setInput] = useState("");
+  const liveStatus = generationStatus || previewStatus || (isStreaming ? "running" : "idle");
+  const liveProgress = Math.max(0, Math.min(100, Math.round(progress ?? 0)));
+  const files = fileChanges;
 
   return (
     <section className="flex h-[calc(100vh-48px)] w-[420px] flex-col border-r border-[#E5E7EB] bg-white">
       <div className="flex h-8 items-center gap-2 border-b border-[#F3F4F6] px-4">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#9CA3AF]" />
-        <span className="text-[11px] text-[#9CA3AF]">{UI_MESSAGES.editor.loadingLivePreview}</span>
+        <span className={`h-1.5 w-1.5 rounded-full ${isStreaming ? "animate-pulse bg-[#2563EB]" : "bg-[#9CA3AF]"}`} />
+        <span className="text-[11px] text-[#9CA3AF]">
+          {isStreaming ? `Generating (${liveStatus}${liveProgress > 0 ? ` ${liveProgress}%` : ""})` : UI_MESSAGES.editor.loadingLivePreview}
+        </span>
       </div>
       <div className="flex-1 overflow-y-auto p-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {files.length > 0 && (
+          <div className="mb-4 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-3">
+            <p className="mb-2 text-[12px] font-medium text-[#374151]">Live file edits</p>
+            <div className="space-y-1">
+              {files.slice(-6).map((file) => (
+                <div key={file} className="flex items-center gap-2 py-0.5">
+                  <FileText className="h-[13px] w-[13px] text-[#9CA3AF]" />
+                  <span className="rounded bg-white px-2 py-0.5 font-mono text-[11px] text-[#374151]">{file}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="space-y-3">
           {feed.map((item) => (
             <MessageBlock key={item.id} item={item} />
@@ -134,4 +164,3 @@ export function EditorChatPanel({ feed }: EditorChatPanelProps) {
     </section>
   );
 }
-

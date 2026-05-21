@@ -60,6 +60,10 @@ interface GenerationStreamEvent {
   path?: string;
   action?: string;
   summary?: string;
+  content?: string;
+  code?: string;
+  fileContent?: string;
+  language?: string;
   timestamp?: string;
 }
 

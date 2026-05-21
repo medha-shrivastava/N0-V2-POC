@@ -251,6 +251,20 @@ Common codes:
 
 These steps map directly to your current codebase.
 
+### Implementation status (as of FE update)
+- Implemented in FE:
+  - Editor route uses real `projectId` data loading flow.
+  - Prompt triggers `POST /projects/{id}/generations`.
+  - SSE stream is consumed from `GET /projects/{id}/generations/{generationId}/events`.
+  - Chat panel updates from `message.delta`.
+  - Code editor updates from `file.edited` when event includes file content.
+  - Preview URL switches from `preview.ready` / `stream.complete`.
+  - `GET /projects/{id}/preview` is kept as fallback/recovery source.
+- Required from BE for full FE behavior:
+  - `file.edited` must include `path` and file content payload (`content` recommended).
+  - `stream.complete` should always include final `previewUrl` when successful.
+  - `generation.failed` should include human-readable `error`.
+
 ## 7.1 Replace hardcoded project in editor route
 Current file:
 - `app/(platform)/projects/[projectId]/editor/page.tsx`
@@ -275,7 +289,7 @@ Current file:
 - `features/projects/components/editor/EditorPreviewPanel.tsx`
 
 Do:
-1. Remove fixed `setTimeout(8000)` as source of truth.
+1. Remove fixed `setTimeout(8000)` as source of truth. ✅ Implemented
 2. Poll `GET /projects/{id}/preview` or subscribe to SSE events.
 3. Keep carousel only while `preview.status !== "ready"`.
 4. On `ready`, set iframe `src` to backend `previewUrl`.
@@ -299,10 +313,67 @@ Current home submit navigates with query prompt.
 
 Do:
 1. In editor screen when prompt exists:
-   - call `POST /projects/{id}/generations`
+   - call `POST /projects/{id}/generations` ✅ Implemented
 2. Store `generationId`.
-3. Start status polling/SSE.
-4. Append assistant messages + file edits as events arrive.
+3. Start status polling/SSE. ✅ SSE implemented
+4. Append assistant messages + file edits as events arrive. ✅ Implemented
+
+## 7.5.1 SSE integration for Code Editor (required for code mode)
+When editor is in `code` mode, FE must update open files from SSE instead of waiting for preview-only completion.
+
+Minimum FE state to maintain:
+```ts
+type EditorGenerationState = {
+  generationId: string | null;
+  generationStatus: "idle" | "queued" | "running" | "completed" | "failed";
+  previewStatus: "idle" | "building" | "ready" | "failed";
+  previewUrl: string;
+  progress: number;
+  activeFilePath: string | null;
+  files: Record<string, { content: string; language: string; updatedAt?: string }>;
+  fileOrder: string[];
+  fileChanges: Array<{ path: string; action: string; summary?: string }>;
+  assistantStreamText: string;
+  error: string | null;
+};
+```
+
+Recommended event payload extensions for code streaming:
+- `file.edited`: include `path`, `action`, `summary`, and `content` (full file content, required for Monaco live update)
+- optional `file.delta`: include `path` + `patch`/`delta` if backend streams incremental edits
+- `stream.complete`: include final `previewUrl` and completion `status`
+
+FE mapping rules:
+1. `generation.started`
+   - set `generationStatus="running"`, clear prior `error`
+2. `generation.progress`
+   - update numeric `progress` and status
+3. `message.delta`
+   - append to assistant stream/chat transcript
+4. `file.edited`
+   - append to `fileChanges`
+   - if `content` exists: upsert `files[path].content` (current FE supports fallback keys `code` and `fileContent`, but `content` is canonical)
+   - if file not present in tree, add path into `fileOrder` for explorer
+5. `preview.building`
+   - set `previewStatus="building"`
+6. `preview.ready`
+   - set `previewStatus="ready"`, set `previewUrl`
+7. `stream.complete`
+   - set `generationStatus="completed"`
+   - set final `previewStatus`, `previewUrl`
+8. `generation.failed`
+   - set `generationStatus="failed"` and user-facing `error`
+
+Reconnect/fallback behavior (important):
+1. If SSE disconnects before `stream.complete`, call:
+   - `GET /projects/{projectId}/generations/{generationId}`
+   - `GET /projects/{projectId}/preview`
+2. Use generation status + fileChanges from `GET generation status` to backfill editor UI.
+3. Keep SSE as primary; polling is recovery only.
+
+Implementation note:
+- Keep Monaco model map keyed by backend path (`src/App.tsx`, etc.) and update models directly when `file.edited.content` arrives.
+- Preserve currently active tab/file while applying incoming updates.
 
 ## 7.6 Introduce feature API methods
 Update:
@@ -317,6 +388,8 @@ Add methods:
 - `getGeneration(projectId, generationId)`
 - `getPreview(projectId)`
 - `streamGenerationEvents(projectId, generationId)` (SSE helper)
+- `upsertEditorFileFromStream(event)` (client-side mapper/helper; currently integrated inside `EditorScreen`)
+- `reconcileGenerationAfterDisconnect(projectId, generationId)` (fallback sync helper; recommended next extraction)
 
 ## 7.7 React Query integration
 Update/create hooks:
@@ -325,6 +398,8 @@ Update/create hooks:
 - `useStartGeneration(projectId)` (mutation)
 - `useGenerationStatus(projectId, generationId)` (polling or SSE-backed store)
 - `usePreview(projectId)` (polling/SSE)
+- `useGenerationStream(projectId, generationId)` (SSE subscription lifecycle)
+- `useEditorFiles(projectId)` (Monaco file-model state)
 
 ## 7.8 Update constants/messages
 Files:
@@ -346,8 +421,9 @@ Do:
 2. `GET /projects/{id}/chat`
 3. `POST /generations` + `GET /generation status`
 4. `GET /preview` readiness integration
-5. SSE for real-time updates
-6. Remove mock flows
+5. SSE for real-time updates (chat + preview)
+6. SSE-to-editor file content mapping in code mode
+7. Remove mock flows
 
 ## 9) Acceptance Criteria
 - Editor route renders using real `projectId`.
@@ -355,3 +431,16 @@ Do:
 - Preview iframe uses backend URL when ready.
 - Loading state driven by backend status, not hardcoded timer.
 - Chat feed/file edits/suggestions come from backend events/data.
+- Code editor updates file list/content from SSE events during generation (without page refresh).
+- On SSE disconnect, FE recovers using generation + preview fallback endpoints.
+
+### BE verification checklist (handoff)
+1. `POST /projects/{id}/generations` returns `generation.id`.
+2. SSE emits contract events with valid JSON and stable `type`.
+3. `file.edited` includes:
+   - `path` (string)
+   - `action` (string)
+   - `content` (string, full latest file content)
+4. `preview.ready` and/or `stream.complete` includes `previewUrl`.
+5. `generation.failed` includes `error`.
+6. `GET /projects/{id}/preview` remains consistent with stream completion state.

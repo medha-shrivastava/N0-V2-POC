@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { projectsApi } from "@/features/projects/api";
 import type { ChatFeedItem } from "@/lib/mock/chat-feed";
+import { CODE_FILES, type CodeFile, type CodeFileLanguage } from "@/lib/mock/code-files";
 import { EditorChatPanel } from "./EditorChatPanel";
+import { EditorCodePanel } from "./EditorCodePanel";
 import { EditorPreviewPanel } from "./EditorPreviewPanel";
 import { EditorTopbar } from "./EditorTopbar";
 
@@ -24,9 +26,11 @@ interface EditorScreenProps {
 }
 
 export function EditorScreen({ project, feed }: EditorScreenProps) {
+  const [mode, setMode] = useState<"preview" | "code">("preview");
   const searchParams = useSearchParams();
   const prompt = searchParams.get("prompt")?.trim() ?? "";
   const [chatFeed, setChatFeed] = useState(feed);
+  const [codeFiles, setCodeFiles] = useState<CodeFile[]>(CODE_FILES);
   const [previewState, setPreviewState] = useState({
     previewUrl: project.previewUrl,
     loading: false,
@@ -41,13 +45,25 @@ export function EditorScreen({ project, feed }: EditorScreenProps) {
     let isActive = true;
     let cleanup: (() => void) | null = null;
 
+    const getLanguageFromPath = (path: string): CodeFileLanguage => {
+      if (path.endsWith(".tsx")) return "typescript";
+      if (path.endsWith(".css")) return "css";
+      if (path.endsWith(".json")) return "json";
+      return "html";
+    };
+
+    const getFileNameFromPath = (path: string) => {
+      const segments = path.split("/");
+      return segments[segments.length - 1] ?? path;
+    };
+
     async function loadPreview() {
       setPreviewState((current) => ({ ...current, loading: true, error: null }));
 
       try {
         let preview = await projectsApi.getPreview(project.id);
 
-        if (prompt && !preview?.previewUrl) {
+        if (prompt) {
           const generation = await projectsApi.startGeneration(project.id, {
             prompt,
             mode: "chat",
@@ -106,6 +122,27 @@ export function EditorScreen({ project, feed }: EditorScreenProps) {
                       ...current,
                       fileChanges: current.fileChanges.includes(filePath) ? current.fileChanges : [...current.fileChanges, filePath],
                     }));
+                    const streamContent = typeof event.content === "string" ? event.content : typeof event.code === "string" ? event.code : typeof event.fileContent === "string" ? event.fileContent : null;
+                    if (streamContent !== null) {
+                      const nextContent = streamContent;
+                      setCodeFiles((current) => {
+                        const existingIndex = current.findIndex((file) => file.path === filePath);
+                        if (existingIndex === -1) {
+                          return [
+                            ...current,
+                            {
+                              path: filePath,
+                              name: getFileNameFromPath(filePath),
+                              language: event.language === "typescript" || event.language === "css" || event.language === "json" || event.language === "html" ? event.language : getLanguageFromPath(filePath),
+                              content: nextContent,
+                            },
+                          ];
+                        }
+                        const next = [...current];
+                        next[existingIndex] = { ...next[existingIndex], content: nextContent };
+                        return next;
+                      });
+                    }
                     return;
                   }
                   case "preview.building":
@@ -196,11 +233,18 @@ export function EditorScreen({ project, feed }: EditorScreenProps) {
   return (
     <div className="h-screen overflow-hidden bg-[#fbfaf8]">
       <div className="h-screen">
-        <EditorTopbar projectName={project.name} />
+        <EditorTopbar projectName={project.name} mode={mode} onModeChange={setMode} />
         <div className="flex h-[calc(100%-48px)]">
-          <EditorChatPanel feed={chatFeed} />
+          <EditorChatPanel
+            feed={chatFeed}
+            isStreaming={previewState.loading}
+            generationStatus={previewState.generationStatus}
+            previewStatus={previewState.previewStatus}
+            progress={previewState.progress}
+            fileChanges={previewState.fileChanges}
+          />
           <main className="flex-1">
-            <EditorPreviewPanel previewUrl={previewState.previewUrl} />
+            {mode === "preview" ? <EditorPreviewPanel previewUrl={previewState.previewUrl} /> : <EditorCodePanel files={codeFiles} />}
           </main>
         </div>
       </div>

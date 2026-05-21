@@ -56,7 +56,6 @@ function MockVisual({ slideIndex }: { slideIndex: number }) {
 export function EditorPreviewPanel({ previewUrl }: EditorPreviewPanelProps) {
   const [slideIndex, setSlideIndex] = useState(0);
   const [dotIndex, setDotIndex] = useState(0);
-  const [ready, setReady] = useState(false);
   const slide = useMemo(() => LOADING_SLIDES[slideIndex], [slideIndex]);
 
   useEffect(() => {
@@ -64,18 +63,12 @@ export function EditorPreviewPanel({ previewUrl }: EditorPreviewPanelProps) {
       setSlideIndex((prev) => (prev + 1) % LOADING_SLIDES.length);
       setDotIndex((prev) => (prev + 1) % 8);
     }, 2500);
-    const readyId = window.setTimeout(() => setReady(true), 8000);
     return () => {
       window.clearInterval(intervalId);
-      window.clearTimeout(readyId);
     };
   }, []);
 
-  useEffect(() => {
-    if (previewUrl) setReady(true);
-  }, [previewUrl]);
-
-  if (ready && previewUrl) {
+  if (previewUrl) {
     return (
       <div className="h-[calc(100vh-48px)] flex-1 overflow-hidden bg-white">
         <iframe title="Project preview" src={previewUrl} className="h-full w-full border-0" />

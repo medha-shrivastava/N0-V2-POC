@@ -6,7 +6,6 @@ import {
   ChevronDown,
   Clock3,
   Cloud,
-  Code2,
   ExternalLink,
   GitBranch,
   Globe,
@@ -19,9 +18,11 @@ import { UI_MESSAGES } from "@/lib/messages";
 
 interface EditorTopbarProps {
   projectName: string;
+  mode: "preview" | "code";
+  onModeChange: (mode: "preview" | "code") => void;
 }
 
-export function EditorTopbar({ projectName }: EditorTopbarProps) {
+export function EditorTopbar({ projectName, mode, onModeChange }: EditorTopbarProps) {
   return (
     <header className="relative flex h-12 items-center gap-3 border-b border-[#E5E7EB] bg-white px-4">
       <div className="flex items-center gap-2">
@@ -47,7 +48,13 @@ export function EditorTopbar({ projectName }: EditorTopbarProps) {
         </button>
         <div className="mx-1 w-2" />
         <div className="flex items-center gap-0.5 rounded-full bg-[#F3F4F6] p-0.5">
-          <button className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-medium text-[#1A1A1A] shadow-sm">
+          <button
+            type="button"
+            onClick={() => onModeChange("preview")}
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-medium ${
+              mode === "preview" ? "bg-white text-[#1A1A1A] shadow-sm" : "text-[#6B7280] hover:bg-white"
+            }`}
+          >
             <Globe className="h-[14px] w-[14px]" />
             {UI_MESSAGES.editor.preview}
           </button>
@@ -57,8 +64,14 @@ export function EditorTopbar({ projectName }: EditorTopbarProps) {
           <button className="rounded-full p-1.5 text-[#6B7280] hover:bg-white">
             <Sparkles className="h-[14px] w-[14px]" />
           </button>
-          <button className="rounded-full p-1.5 text-[#6B7280] hover:bg-white">
-            <Code2 className="h-[14px] w-[14px]" />
+          <button
+            type="button"
+            onClick={() => onModeChange("code")}
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-medium ${
+              mode === "code" ? "bg-white text-[#1A1A1A] shadow-sm" : "text-[#6B7280] hover:bg-white"
+            }`}
+          >
+            <span className="font-mono text-[12px]">&lt;/&gt;</span>
           </button>
           <button className="rounded-full p-1.5 text-[#6B7280] hover:bg-white">
             <BarChart2 className="h-[14px] w-[14px]" />
