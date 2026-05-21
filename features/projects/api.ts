@@ -46,6 +46,29 @@ interface PreviewState {
   lastBuiltAt: string | null;
 }
 
+interface GenerationStreamEvent {
+  type: string;
+  projectId?: string;
+  generationId?: string;
+  status?: string;
+  progress?: number;
+  message?: string;
+  delta?: string;
+  previewStatus?: string;
+  previewUrl?: string;
+  error?: string;
+  path?: string;
+  action?: string;
+  summary?: string;
+  timestamp?: string;
+}
+
+interface StreamGenerationEventsOptions {
+  signal?: AbortSignal;
+  onEvent: (event: GenerationStreamEvent) => void;
+  onError?: (error: Error) => void;
+}
+
 const projectStatuses: ProjectStatus[] = ["active", "draft", "archived"];
 const projectTypes: ProjectType[] = ["web", "mobile", "ai"];
 
@@ -177,6 +200,65 @@ export const projectsApi = {
       status: getString(payload.status),
       previewUrl: getString(payload.previewUrl),
       lastBuiltAt: getString(payload.lastBuiltAt) || null,
+    };
+  },
+  streamGenerationEvents(projectId: string, generationId: string, options: StreamGenerationEventsOptions) {
+    const url = API_ENDPOINTS.projects.generationEvents(projectId, generationId);
+    const controller = new AbortController();
+    const { signal, onEvent, onError } = options;
+    const onAbort = () => controller.abort();
+    signal?.addEventListener("abort", onAbort);
+
+    void (async () => {
+      try {
+        const response = await fetch(url, {
+          method: "GET",
+          headers: { Accept: "text/event-stream" },
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!response.ok || !response.body) throw new Error("Failed to stream generation events");
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const chunks = buffer.split("\n\n");
+          buffer = chunks.pop() ?? "";
+
+          for (const chunk of chunks) {
+            const lines = chunk.split("\n");
+            let eventType = "";
+            let data = "";
+            for (const rawLine of lines) {
+              const line = rawLine.trimEnd();
+              if (line.startsWith("event:")) eventType = line.slice(6).trim();
+              if (line.startsWith("data:")) data += `${line.slice(5).trim()}\n`;
+            }
+            const payload = data.trim();
+            if (!payload) continue;
+
+            try {
+              const parsed = JSON.parse(payload) as GenerationStreamEvent;
+              onEvent({ ...parsed, type: getString(parsed.type) || eventType });
+            } catch {
+              onEvent({ type: eventType || "message.delta", delta: payload, message: payload });
+            }
+          }
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        onError?.(error instanceof Error ? error : new Error("Generation stream error"));
+      }
+    })();
+
+    return () => {
+      signal?.removeEventListener("abort", onAbort);
+      controller.abort();
     };
   },
 };
