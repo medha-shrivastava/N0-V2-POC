@@ -71,10 +71,14 @@ export function EditorPreviewPanel({ previewUrl }: EditorPreviewPanelProps) {
     };
   }, []);
 
-  if (ready) {
+  useEffect(() => {
+    if (previewUrl) setReady(true);
+  }, [previewUrl]);
+
+  if (ready && previewUrl) {
     return (
       <div className="h-[calc(100vh-48px)] flex-1 overflow-hidden bg-white">
-        <iframe title="Project preview" src="/preview-mock.html" className="h-full w-full border-0" />
+        <iframe title="Project preview" src={previewUrl} className="h-full w-full border-0" />
       </div>
     );
   }
@@ -114,4 +118,3 @@ export function EditorPreviewPanel({ previewUrl }: EditorPreviewPanelProps) {
     </div>
   );
 }
-

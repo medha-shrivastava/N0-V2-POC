@@ -3,13 +3,12 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
+import { projectsApi } from "@/features/projects/api";
 import { APP_ROUTES } from "@/lib/constants";
 import { UI_MESSAGES } from "@/lib/messages";
 import { MOCK_TEMPLATES } from "@/lib/mock/templates";
 import { LovableSidebar } from "./LovableSidebar";
 import { HomePromptCard } from "./HomePromptCard";
-
-const EDITOR_PROJECT_ID = "mock-project-001";
 
 interface HomeScreenProps {
   initialTemplate?: string;
@@ -20,17 +19,34 @@ export function HomeScreen({ initialTemplate }: HomeScreenProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [prompt, setPrompt] = useState(initialTemplate ?? "");
   const [activeTab, setActiveTab] = useState("recent");
+  const [submitState, setSubmitState] = useState({ loading: false, error: null as string | null });
   const hasContent = prompt.trim().length > 0;
 
   useEffect(() => {
     if (initialTemplate) setPrompt(initialTemplate);
   }, [initialTemplate]);
 
-  const handleSend = () => {
+  const handleSend = async () => {
     const value = prompt.trim();
-    if (!value) return;
-    const search = new URLSearchParams({ prompt: value }).toString();
-    router.push(`${APP_ROUTES.PROJECT_EDITOR(EDITOR_PROJECT_ID)}?${search}`);
+    if (!value || submitState.loading) return;
+
+    setSubmitState({ loading: true, error: null });
+
+    try {
+      const project = await projectsApi.createProject({
+        name: value,
+        seedPrompt: value,
+        framework: "nextjs",
+        language: "typescript",
+      });
+      const search = new URLSearchParams({ prompt: value }).toString();
+      router.push(`${APP_ROUTES.PROJECT_EDITOR(project.id)}?${search}`);
+    } catch (error) {
+      setSubmitState({
+        loading: false,
+        error: error instanceof Error ? error.message : "Failed to fetch",
+      });
+    }
   };
 
   const handleTemplateClick = (title: string) => {

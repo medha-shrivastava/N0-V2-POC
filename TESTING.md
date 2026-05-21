@@ -13,8 +13,8 @@ pnpm install
 pnpm dev
 ```
 2. Open:
-- Home: `http://localhost:3000/` (or `/home`)
-- Editor: `http://localhost:3000/projects/3e6ba108-9c87-4c6d-9260-b4098ba7b9a2/editor`
+- Home: `http://localhost:3001/` (or `/home`)
+- Editor: `http://localhost:3001/projects/3e6ba108-9c87-4c6d-9260-b4098ba7b9a2/editor`
 
 ## 3) Home Screen Checklist
 - Sidebar collapses/expands correctly.
@@ -56,4 +56,3 @@ pnpm lint
 - Route constants are used from `lib/constants/app-routes.ts`.
 - UI strings are sourced from `lib/messages/`.
 - No API calls were introduced unintentionally.
-

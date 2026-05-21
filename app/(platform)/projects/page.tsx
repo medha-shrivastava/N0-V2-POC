@@ -1,9 +1,9 @@
 import { Suspense } from "react";
-import { projectsApi } from "@/features/projects/api";
 import { ProjectsClient } from "@/features/projects/components/ProjectsClient";
+import type { Project } from "@/features/projects/types";
 
-export default async function ProjectsPage() {
-  const projects = await projectsApi.list();
+export default function ProjectsPage() {
+  const projects: Project[] = [];
   return (
     <Suspense fallback={<div className="text-sm text-muted-foreground">Loading projects...</div>}>
       <ProjectsClient initialProjects={projects} />

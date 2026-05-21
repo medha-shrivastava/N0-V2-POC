@@ -1,33 +1,37 @@
 import { EditorScreen } from "@/features/projects/components/editor/EditorScreen";
-import { MOCK_CHAT_FEED, type ChatFeedItem } from "@/lib/mock/chat-feed";
-
-const MOCK_PROJECT = {
-  id: "3e6ba108-9c87-4c6d-9260-b4098ba7b9a2",
-  name: "Elegant Portfolio",
-  seedPrompt:
-    "Create a modern, clean, and professional personal portfolio website for a UI/UX Designer with 4+ years of experience.",
-  framework: "nextjs",
-  language: "typescript",
-  previewUrl: "https://preview-alpha.n0.dev/...",
-  chat_id: "915e476c-5779-46b8-bb89-07ed806b5d46",
-} as const;
+import { projectsApi } from "@/features/projects/api";
+import type { ChatFeedItem } from "@/lib/mock/chat-feed";
 
 interface ProjectEditorPageProps {
+  params?: Promise<{ projectId: string }>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function ProjectEditorPage({ searchParams }: ProjectEditorPageProps) {
-  const params = (await searchParams) ?? {};
-  const promptParam = params.prompt;
+export default async function ProjectEditorPage({ params, searchParams }: ProjectEditorPageProps) {
+  const routeParams = await params;
+  const queryParams = (await searchParams) ?? {};
+  const projectId = routeParams?.projectId ?? "";
+  const promptParam = queryParams.prompt;
   const prompt = Array.isArray(promptParam) ? promptParam[0] : promptParam;
+  const project = await projectsApi.getEditorProject(projectId);
+  const chatFeed = await projectsApi.getChat(projectId).catch(() => []);
+  const editorProject = project ?? {
+    id: projectId,
+    name: "",
+    seedPrompt: "",
+    framework: "nextjs",
+    language: "typescript",
+    previewUrl: "",
+    chat_id: "",
+  };
 
   const firstUserMessage: ChatFeedItem = {
     id: "msg-user-prompt",
     role: "user",
     title: "Dec 23 at 11:37 AM",
-    content: prompt?.trim() || MOCK_PROJECT.seedPrompt,
+    content: prompt?.trim() || editorProject.seedPrompt,
   };
 
-  const feed = [firstUserMessage, ...MOCK_CHAT_FEED.filter((item) => item.role !== "user")];
-  return <EditorScreen project={MOCK_PROJECT} feed={feed} />;
+  const feed = prompt?.trim() ? [firstUserMessage, ...chatFeed.filter((item) => item.role !== "user")] : chatFeed;
+  return <EditorScreen project={editorProject} feed={feed} />;
 }
